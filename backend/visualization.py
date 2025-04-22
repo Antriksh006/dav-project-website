@@ -392,37 +392,6 @@ async def create_enhanced_visualizations(combined_df):
         listOfCloudinary.append(url)  
     plt.close(radar_fig)
     
-    # 5. Feature importance visualization
-    # Calculate feature importance for distinguishing HC vs PD
-    from sklearn.ensemble import RandomForestClassifier
-    
-    # Filter out rows with missing values
-    X_filtered = combined_df[combined_df['group'] != 'New_Sample'][feature_cols].fillna(0)
-    y_filtered = (combined_df[combined_df['group'] != 'New_Sample']['group'] == 'PD').astype(int)
-    
-    if len(X_filtered) > 5:  # Only run if we have enough samples
-        # Train a simple random forest to get feature importance
-        clf = RandomForestClassifier(n_estimators=100, random_state=42)
-        clf.fit(X_filtered, y_filtered)
-        
-        # Get feature importance
-        importances = clf.feature_importances_
-        indices = np.argsort(importances)[::-1]
-        
-        # Plot the feature importance
-        plt.figure(figsize=(12, 8))
-        plt.title('Feature Importance for HC vs PD Classification', fontsize=15, fontweight='bold')
-        plt.bar(range(X_filtered.shape[1]), importances[indices], align='center')
-        plt.xticks(range(X_filtered.shape[1]), [X_filtered.columns[i].replace('img_', '') for i in indices], rotation=45, ha='right')
-        plt.tight_layout()
-        plt.savefig('feature_importance.png', dpi=300, bbox_inches='tight')
-        url = await upload_to_cloudinary('feature_importance.png')
-        if url:
-            listOfCloudinary.append(url)  
-        plt.close()
-    
-    # ====== NEW VISUALIZATION TECHNIQUES ======
-    
     # 6. Parallel Coordinates Plot for multivariate data visualization
     plt.figure(figsize=(15, 8))
     
@@ -565,11 +534,13 @@ async def create_enhanced_visualizations(combined_df):
             image = image.reshape((height, width, 4))
             image = image[:, :, :3]
             frames.append(image)
-            
+            if url:
+                listOfCloudinary.append(url) 
             plt.close()
         
         # Save as GIF
         imageio.mimsave('3d_feature_animation.gif', frames, fps=10)
+        
         print("Created animated 3D scatter plot (3d_feature_animation.gif)")
     except ImportError:
         print("Could not create animated plot. Please install imageio: pip install imageio")
@@ -968,194 +939,6 @@ async def create_enhanced_visualizations(combined_df):
         listOfCloudinary.append(url)
     plt.close()
     
-    # 14. Brain Texture Signature Visualization
-    # Create a unique visual signature for each brain scan
-    plt.figure(figsize=(15, 8))
-    
-    # Select key textural features
-    texture_features = [col for col in feature_cols if any(t in col for t in ['contrast', 'homogeneity', 'entropy', 'energy', 'correlation'])]
-    
-    if not new_sample.empty and len(texture_features) >= 3:
-        # Get values for the new sample
-        values = new_sample[texture_features].values[0]
-        
-        # Normalize values for visualization
-        if np.max(values) > np.min(values):
-            values = (values - np.min(values)) / (np.max(values) - np.min(values))
-        else:
-            values = np.ones_like(values) * 0.5
-        
-        # Create a signature visualization
-        # This creates a unique circular pattern based on texture features
-        
-        # Set up polar coordinates
-        n_points = 360
-        theta = np.linspace(0, 2*np.pi, n_points)
-        radius = np.ones(n_points) * 0.5  # Base radius
-        
-        # Use feature values to modulate the radius
-        for i, val in enumerate(values):
-            # Create sinusoidal modulation with frequency based on feature index
-            frequency = (i + 1) * 5
-            phase = i * (2*np.pi / len(values))
-            amplitude = 0.3 * val  # Scale by feature value
-            
-            radius += amplitude * np.sin(frequency * theta + phase)
-        
-        # Convert to Cartesian coordinates
-        x = radius * np.cos(theta)
-        y = radius * np.sin(theta)
-        
-        # Create subplot
-        gs = GridSpec(2, 2, figure=plt.gcf(), height_ratios=[4, 1])
-        ax_main = plt.subplot(gs[0, :])
-        ax_bar = plt.subplot(gs[1, :])
-        
-        # Plot the signature pattern with gradient colors
-        points = np.array([x, y]).T.reshape(-1, 1, 2)
-        segments = np.concatenate([points[:-1], points[1:]], axis=1)
-        
-        # Create a colorful line collection
-        from matplotlib.collections import LineCollection
-        
-        # Create a colormap
-        cmap = plt.cm.viridis
-        norm = plt.Normalize(0, len(segments))
-        lc = LineCollection(segments, cmap=cmap, norm=norm, linewidth=2)
-        lc.set_array(np.arange(len(segments)))
-        line = ax_main.add_collection(lc)
-        
-        # Fill with a gradient
-        ax_main.fill(x, y, alpha=0.3, color=colors['New_Sample'])
-        
-        # Add patient label at the center
-        if not new_sample.empty:
-            label = new_sample.iloc[0].get('label', 'Unknown')
-            ax_main.text(0, 0, f"{label}", ha='center', va='center', 
-                      fontsize=16, fontweight='bold', 
-                      bbox=dict(facecolor='white', alpha=0.7, boxstyle='round,pad=0.5'))
-        
-        # Set limits and remove axes
-        ax_main.set_xlim(-1.5, 1.5)
-        ax_main.set_ylim(-1.5, 1.5)
-        ax_main.axis('off')
-        ax_main.set_title('Brain Texture Signature', fontsize=15, fontweight='bold')
-        
-        # Add a small barplot of the feature values in the bottom subplot
-        feature_names = [f.replace('img_', '').replace('_', ' ').capitalize() for f in texture_features]
-        ax_bar.bar(feature_names, values, color=cmap(norm(np.arange(len(values)))))
-        ax_bar.set_ylim(0, 1)
-        ax_bar.set_title('Normalized Texture Features', fontsize=12)
-        plt.xticks(rotation=45, ha='right')
-        
-        plt.tight_layout()
-        plt.savefig('brain_texture_signature.png', dpi=300, bbox_inches='tight')
-        url = await upload_to_cloudinary('brain_texture_signature.png')
-        if url:
-            listOfCloudinary.append(url) 
-        plt.close()
-    
-    # 15. Feature Trajectory Visualization
-    # Show the progression of features relative to HC and PD centroids
-    plt.figure(figsize=(12, 10))
-    
-    # Calculate centroids for HC and PD
-    hc_centroid = combined_df[combined_df['group'] == 'HC'][feature_cols].mean()
-    pd_centroid = combined_df[combined_df['group'] == 'PD'][feature_cols].mean()
-    
-    if not hc_centroid.empty and not pd_centroid.empty and not new_sample.empty:
-        # Set up plot
-        ax = plt.subplot(111)
-        
-        # Calculate distances from each sample to centroids
-        def calculate_distances(sample, hc_cent, pd_cent):
-            # Select common features present in all three dataframes
-            common_features = list(set(sample.index) & set(hc_cent.index) & set(pd_cent.index))
-            common_features = [f for f in common_features if f in feature_cols]
-            
-            # Calculate Euclidean distances
-            hc_dist = np.sqrt(np.sum((sample[common_features] - hc_cent[common_features])**2))
-            pd_dist = np.sqrt(np.sum((sample[common_features] - pd_cent[common_features])**2))
-            
-            return hc_dist, pd_dist
-        
-        # Calculate distances for all samples
-        hc_distances = []
-        pd_distances = []
-        
-        for _, sample in combined_df[combined_df['group'] == 'HC'].iterrows():
-            hc_dist, pd_dist = calculate_distances(sample, hc_centroid, pd_centroid)
-            hc_distances.append((hc_dist, pd_dist))
-        
-        for _, sample in combined_df[combined_df['group'] == 'PD'].iterrows():
-            hc_dist, pd_dist = calculate_distances(sample, hc_centroid, pd_centroid)
-            pd_distances.append((hc_dist, pd_dist))
-        
-        # Calculate for new sample
-        new_hc_dist, new_pd_dist = calculate_distances(new_sample.iloc[0], hc_centroid, pd_centroid)
-        
-        # Plot HC and PD samples
-        hc_x = [d[0] for d in hc_distances]
-        hc_y = [d[1] for d in hc_distances]
-        ax.scatter(hc_x, hc_y, c=colors['HC'], label='HC', alpha=0.7, edgecolor='black', linewidth=0.5)
-        
-        pd_x = [d[0] for d in pd_distances]
-        pd_y = [d[1] for d in pd_distances]
-        ax.scatter(pd_x, pd_y, c=colors['PD'], label='PD', alpha=0.7, edgecolor='black', linewidth=0.5)
-        
-        # Plot new sample
-        ax.scatter(new_hc_dist, new_pd_dist, c=colors['New_Sample'], s=200, marker='*',
-                 label=f'New Sample ({new_sample.iloc[0].get("label", "Unknown")})',
-                 edgecolor='black', linewidth=1.5, zorder=10)
-        
-        # Add dotted lines from new sample to axes
-        ax.axhline(y=new_pd_dist, color=colors['New_Sample'], linestyle=':', alpha=0.5)
-        ax.axvline(x=new_hc_dist, color=colors['New_Sample'], linestyle=':', alpha=0.5)
-        
-        # Compute trajectory angle (degrees from HC centroid)
-        angle = np.arctan2(new_pd_dist, new_hc_dist) * 180 / np.pi
-        
-        # Calculate a confidence measure based on distances
-        total_dist = new_hc_dist + new_pd_dist
-        hc_confidence = (new_pd_dist / total_dist) * 100 if total_dist > 0 else 50
-        pd_confidence = (new_hc_dist / total_dist) * 100 if total_dist > 0 else 50
-        
-        # Add annotated text box with trajectory information
-        info_text = (
-            f"Trajectory Analysis:\n"
-            f"Distance to HC centroid: {new_hc_dist:.2f}\n"
-            f"Distance to PD centroid: {new_pd_dist:.2f}\n"
-            f"Trajectory angle: {angle:.1f}°\n"
-            f"Confidence: HC {hc_confidence:.1f}% / PD {pd_confidence:.1f}%"
-        )
-        
-        ax.text(0.05, 0.95, info_text, transform=ax.transAxes, fontsize=10,
-              bbox=dict(boxstyle='round', facecolor='white', alpha=0.8),
-              verticalalignment='top')
-        
-        # Add labels and title
-        ax.set_xlabel('Distance to HC Centroid', fontsize=12)
-        ax.set_ylabel('Distance to PD Centroid', fontsize=12)
-        ax.set_title('Feature Space Trajectory', fontsize=15, fontweight='bold')
-        ax.legend(loc='lower right')
-        
-        # Add a diagonal line representing equal distance
-        min_val = min(ax.get_xlim()[0], ax.get_ylim()[0])
-        max_val = max(ax.get_xlim()[1], ax.get_ylim()[1])
-        ax.plot([min_val, max_val], [min_val, max_val], 'k--', alpha=0.3)
-        
-        # Add shaded regions for HC and PD
-        ax.fill_between([min_val, max_val], [min_val, min_val], [max_val, max_val], 
-                      color=colors['HC'], alpha=0.1)
-        ax.fill_between([min_val, max_val], [min_val, max_val], [max_val, max_val*2], 
-                      color=colors['PD'], alpha=0.1)
-        
-        plt.tight_layout()
-        plt.savefig('feature_trajectory.png', dpi=300, bbox_inches='tight')
-        url = await upload_to_cloudinary('feature_trajectory.png')
-        if url:
-            listOfCloudinary.append(url)
-        plt.close()
     
     print("All enhanced visualizations have been created successfully!")
 

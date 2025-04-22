@@ -147,7 +147,6 @@ def preprocess_volume(volume, target_size=(64, 64, 64)):
         return np.zeros(target_size + (1,))
 
 @app.post("/predict/")
-@app.post("/visualize/")
 async def predict(file: UploadFile = File(...)):
     if not model:
         raise HTTPException(status_code=500, detail="Model not loaded")
@@ -215,6 +214,7 @@ async def predict(file: UploadFile = File(...)):
     except Exception as e:
         logger.error(f"Prediction error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+    
 @app.post("/visualize/")
 async def process_new_dicom(file: UploadFile = File(...), features_csv: str = 'image_features.csv', new_label: str = 'Unknown'):
     """Process a new DICOM file and visualize it alongside existing data"""    
