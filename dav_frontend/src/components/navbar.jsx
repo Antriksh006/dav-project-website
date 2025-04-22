@@ -41,6 +41,14 @@ export function Navbar() {
           >
             About
           </Link>
+          <Link
+            to="/statistics"
+            className={`text-sm font-medium transition-colors hover:text-primary ${
+              isActive("/statistics") ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            Statistics
+          </Link>
           <ThemeToggle />
         </nav>
       </div>

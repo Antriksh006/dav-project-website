@@ -147,6 +147,7 @@ def preprocess_volume(volume, target_size=(64, 64, 64)):
         return np.zeros(target_size + (1,))
 
 @app.post("/predict/")
+@app.post("/visualize/")
 async def predict(file: UploadFile = File(...)):
     if not model:
         raise HTTPException(status_code=500, detail="Model not loaded")
